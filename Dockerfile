@@ -73,6 +73,16 @@ RUN rm -rf node_modules/playwright node_modules/playwright-core \
 COPY --from=build /pw/playwright ./node_modules/playwright
 COPY --from=build /pw/playwright-core ./node_modules/playwright-core
 
+# The server bundle doesn't require('playwright') by name: Turbopack emits a hashed alias,
+# .next/node_modules/playwright-<hash>, symlinked into the .pnpm copy removed above. Point
+# it at the complete package, and fail the build if it can't be loaded (otherwise the PDF
+# route only breaks at runtime, with a bare "Internal Server Error").
+RUN set -e; \
+    for link in .next/node_modules/playwright-*; do \
+      ln -sfn ../../node_modules/playwright "$link"; \
+      node -e 'require(require("path").resolve(process.argv[1])).chromium.name()' "$link"; \
+    done
+
 # Uploaded files and generated PDFs; mount a host folder here to persist them.
 ENV STORAGE_DIR=/app/storage
 

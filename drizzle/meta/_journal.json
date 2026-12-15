@@ -29,6 +29,13 @@
       "when": 1794390747882,
       "tag": "0003_private_file_urls",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797349124082,
+      "tag": "0004_invoice_period",
+      "breakpoints": true
     }
   ]
 }

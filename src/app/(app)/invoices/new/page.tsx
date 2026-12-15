@@ -141,6 +141,8 @@ export default async function NewInvoicePage({
   const defaultValues: InvoiceInput = {
     issueDate,
     dueDate,
+    periodStart: '',
+    periodEnd: '',
     currency: project.currency,
     senderName: project.senderName ?? project.name,
     senderAddress: project.senderAddress ?? '',

@@ -18,6 +18,16 @@ export function formatDate(iso: string, locale: Locale = 'en'): string {
   }
 }
 
+/** Localized date range, e.g. "Jul 1, 2026 – Jul 31, 2026"; null unless both dates are set. */
+export function formatPeriod(
+  start: string | null,
+  end: string | null,
+  locale: Locale = 'en',
+): string | null {
+  if (!start || !end) return null;
+  return `${formatDate(start, locale)} – ${formatDate(end, locale)}`;
+}
+
 /** Today as 'yyyy-MM-dd'. */
 export function todayISO(): string {
   return format(new Date(), 'yyyy-MM-dd');

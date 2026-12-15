@@ -4,7 +4,7 @@ import type {
 } from '@/server/db/queries/invoices';
 import type { PartySnapshot } from '@/server/db/schema/app';
 import { formatMoney } from '@/lib/money';
-import { formatDate } from '@/lib/date';
+import { formatDate, formatPeriod } from '@/lib/date';
 import { toLocale } from '@/lib/i18n';
 import { templateStrings } from '@/templates/i18n';
 import { renderNotes } from '@/templates/notes';
@@ -56,6 +56,7 @@ export function InvoicePreview({
   const { currency } = invoice;
   const locale = toLocale(invoice.locale);
   const t = templateStrings(locale);
+  const period = formatPeriod(invoice.periodStart, invoice.periodEnd, locale);
   return (
     <div className="grid gap-6">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -84,6 +85,11 @@ export function InvoicePreview({
             {formatDate(invoice.dueDate, locale)}
           </span>
         </span>
+        {period ? (
+          <span className="text-muted-foreground">
+            {t.period} <span className="text-foreground">{period}</span>
+          </span>
+        ) : null}
       </div>
 
       <div className="overflow-x-auto">

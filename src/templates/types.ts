@@ -16,6 +16,8 @@ export type InvoiceDocument = {
   locale: Locale;
   issueDate: string;
   dueDate: string;
+  periodStart: string | null;
+  periodEnd: string | null;
   currency: string;
   subtotal: string;
   total: string;
@@ -47,6 +49,8 @@ export function toInvoiceDocument(
     locale: toLocale(invoice.locale),
     issueDate: invoice.issueDate,
     dueDate: invoice.dueDate,
+    periodStart: invoice.periodStart,
+    periodEnd: invoice.periodEnd,
     currency: invoice.currency,
     subtotal: invoice.subtotal,
     total: invoice.total,

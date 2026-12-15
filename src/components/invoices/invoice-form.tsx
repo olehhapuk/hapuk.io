@@ -162,6 +162,32 @@ export function InvoiceForm({
               </FormItem>
             )}
           />
+          <FormField
+            control={form.control}
+            name="periodStart"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Period start (optional)</FormLabel>
+                <FormControl>
+                  <Input type="date" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="periodEnd"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Period end (optional)</FormLabel>
+                <FormControl>
+                  <Input type="date" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
         </div>
 
         <Separator />

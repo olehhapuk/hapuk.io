@@ -42,6 +42,9 @@ export const invoiceSchema = z
   .object({
     issueDate: isoDate,
     dueDate: isoDate,
+    // Optional billing period: both dates or neither.
+    periodStart: isoDate.optional().or(z.literal('')),
+    periodEnd: isoDate.optional().or(z.literal('')),
     currency: z.string().regex(/^[A-Za-z]{3}$/, 'Use a 3-letter code'),
 
     senderName: z.string().min(1, 'Sender name is required').max(200),
@@ -62,5 +65,17 @@ export const invoiceSchema = z
   .refine((v) => v.dueDate >= v.issueDate, {
     message: 'Due date cannot be before the issue date',
     path: ['dueDate'],
+  })
+  .refine((v) => Boolean(v.periodStart) || !v.periodEnd, {
+    message: 'Set the period start too',
+    path: ['periodStart'],
+  })
+  .refine((v) => Boolean(v.periodEnd) || !v.periodStart, {
+    message: 'Set the period end too',
+    path: ['periodEnd'],
+  })
+  .refine((v) => !v.periodStart || !v.periodEnd || v.periodEnd >= v.periodStart, {
+    message: 'Period end cannot be before its start',
+    path: ['periodEnd'],
   });
 export type InvoiceInput = z.infer<typeof invoiceSchema>;

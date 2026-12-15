@@ -1,5 +1,5 @@
 import { formatMoney } from '@/lib/money';
-import { formatDate } from '@/lib/date';
+import { formatDate, formatPeriod } from '@/lib/date';
 import { formatInvoiceNumber, type InvoiceDocument } from './types';
 import { templateStrings } from './i18n';
 import { renderNotes } from './notes';
@@ -83,6 +83,7 @@ export function ClassicTemplate({ doc }: { doc: InvoiceDocument }) {
   const { currency } = doc;
   const locale: Locale = doc.locale;
   const t = templateStrings(locale);
+  const period = formatPeriod(doc.periodStart, doc.periodEnd, locale);
   const amountDue = doc.status === 'paid' ? '0.00' : doc.total;
 
   const notesText = doc.notes?.trim() || t.defaultTerms;
@@ -114,6 +115,11 @@ export function ClassicTemplate({ doc }: { doc: InvoiceDocument }) {
           <div>
             {t.due}: {formatDate(doc.dueDate, locale)}
           </div>
+          {period ? (
+            <div>
+              {t.period}: {period}
+            </div>
+          ) : null}
         </div>
       </div>
 

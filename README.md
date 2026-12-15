@@ -241,6 +241,8 @@ invoice
   finalizedAt       timestamptz                      -- set when moved out of draft (numbering fires here)
   issueDate         date NOT NULL
   dueDate           date NOT NULL
+  periodStart       date                             -- billing period (inclusive); both set or both NULL
+  periodEnd         date
   currency          text NOT NULL
   subtotal          numeric(12,2) NOT NULL
   total             numeric(12,2) NOT NULL
@@ -351,7 +353,7 @@ Non-draft transitions (`waiting ↔ unpaid ↔ paid`) are manual. Optionally, a 
 - Live in `src/templates/` with a **registry** mapping `templateKey` → component
   (e.g. `classic` → `<ClassicTemplate/>`). `invoice.templateKey` and `invoice_template.key` reference these.
 - v1 ships one template, **`classic`**, reproducing the sample layout: header `INVOICE / #NNN`,
-  Issued/Due, Sender & Receiver blocks, a services table (`Service | Qty(h) | Rate | Line total`),
+  Issued/Due/Period (if set), Sender & Receiver blocks, a services table (`Service | Qty(h) | Rate | Line total`),
   Subtotal/Total/Amount due, the standard terms paragraph, and signature lines at the bottom.
 
 **PDF generation (Playwright / headless Chromium)**

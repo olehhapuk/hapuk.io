@@ -155,6 +155,8 @@ async function DraftEditor({
   const defaultValues: InvoiceInput = {
     issueDate: invoice.issueDate,
     dueDate: invoice.dueDate,
+    periodStart: invoice.periodStart ?? '',
+    periodEnd: invoice.periodEnd ?? '',
     currency: invoice.currency,
     senderName: invoice.senderSnapshot?.name ?? '',
     senderAddress: invoice.senderSnapshot?.address ?? '',

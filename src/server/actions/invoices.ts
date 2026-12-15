@@ -50,6 +50,8 @@ function buildInvoiceData(v: InvoiceInput) {
     fields: {
       issueDate: v.issueDate,
       dueDate: v.dueDate,
+      periodStart: emptyToNull(v.periodStart),
+      periodEnd: emptyToNull(v.periodEnd),
       currency: v.currency.toUpperCase(),
       notes: emptyToNull(v.notes),
       subtotal,

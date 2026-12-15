@@ -6,6 +6,7 @@ export type TemplateStrings = {
   draft: string;
   issued: string;
   due: string;
+  period: string;
   sender: string;
   receiver: string;
   taxId: string;
@@ -26,6 +27,7 @@ const en: TemplateStrings = {
   draft: 'DRAFT',
   issued: 'Issued',
   due: 'Due',
+  period: 'Period',
   sender: 'Sender',
   receiver: 'Receiver',
   taxId: 'Tax ID',
@@ -52,6 +54,7 @@ const uk: TemplateStrings = {
   draft: 'ЧЕРНЕТКА',
   issued: 'Виставлено',
   due: 'Термін оплати',
+  period: 'Період',
   sender: 'Відправник',
   receiver: 'Отримувач',
   taxId: 'ІПН',

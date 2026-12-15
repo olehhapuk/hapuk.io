@@ -130,6 +130,9 @@ export const invoice = pgTable(
 
     issueDate: date('issue_date').notNull(),
     dueDate: date('due_date').notNull(),
+    // Period the invoice covers (inclusive). Optional; both set or both NULL.
+    periodStart: date('period_start'),
+    periodEnd: date('period_end'),
     currency: text('currency').notNull(),
     // Snapshotted from the project at creation so historical invoices render stably
     // even if the project language changes later.

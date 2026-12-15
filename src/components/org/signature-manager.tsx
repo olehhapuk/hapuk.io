@@ -7,20 +7,15 @@ import { Eraser, Loader2, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { authClient } from '@/server/auth/client';
-import { createSignatureUploadUrl } from '@/server/actions/uploads';
+import { uploadSignature } from '@/server/actions/uploads';
 import { Button } from '@/components/ui/button';
 
-async function uploadSignature(blob: Blob, contentType: string) {
-  const { uploadUrl, fileUrl } = await createSignatureUploadUrl({
-    contentType,
-  });
-  const res = await fetch(uploadUrl, {
-    method: 'PUT',
-    body: blob,
-    headers: { 'Content-Type': contentType },
-  });
-  if (!res.ok) throw new Error(`Upload failed (${res.status})`);
-  return fileUrl;
+async function storeSignature(image: Blob) {
+  const formData = new FormData();
+  formData.set('file', image);
+  const result = await uploadSignature(formData);
+  if ('error' in result) throw new Error(result.error);
+  return result.fileUrl;
 }
 
 export function SignatureManager({
@@ -62,7 +57,7 @@ export function SignatureManager({
     if (!file) return;
     setBusy(true);
     try {
-      const url = await uploadSignature(file, file.type);
+      const url = await storeSignature(file);
       await persist(url);
     } catch (err) {
       setBusy(false);
@@ -118,7 +113,7 @@ export function SignatureManager({
         c.toBlob(resolve, 'image/png'),
       );
       if (!blob) throw new Error('Could not read drawing');
-      const url = await uploadSignature(blob, 'image/png');
+      const url = await storeSignature(blob);
       await persist(url);
     } catch (err) {
       setBusy(false);

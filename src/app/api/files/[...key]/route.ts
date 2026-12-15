@@ -3,19 +3,13 @@ import type { NextRequest } from 'next/server';
 
 import { getSession } from '@/server/auth/session';
 import { db, schema } from '@/server/db';
-import { getDownloadUrl } from '@/server/storage/s3';
+import { getObject, isValidKey } from '@/server/storage/local';
 
 export const runtime = 'nodejs';
 
-// The redirect is cached for less than the presigned URL lives, so a cached
-// redirect never points at an expired URL.
-const PRESIGN_TTL_SECONDS = 60 * 10;
-const REDIRECT_CACHE_SECONDS = 60 * 5;
-
 /**
- * Gateway to the private bucket. Stored file URLs point here (see `fileUrl`);
- * access is checked by key prefix, then the browser is redirected to a
- * short-lived presigned GET.
+ * Gateway to the private storage folder. Stored file URLs point here (see
+ * `fileUrl`); access is checked by key prefix, then the file is returned.
  *
  *   avatars/<userId>/…    any signed-in user (shown on member lists)
  *   signatures/<orgId>/…  members of that organization
@@ -30,10 +24,8 @@ export async function GET(
   const session = await getSession();
   if (!session) return new Response('Unauthorized', { status: 401 });
 
-  if (
-    segments.length < 3 ||
-    segments.some((s) => s === '' || s === '.' || s === '..')
-  ) {
+  const key = segments.join('/');
+  if (segments.length < 3 || !isValidKey(key)) {
     return new Response('Not found', { status: 404 });
   }
 
@@ -54,16 +46,17 @@ export async function GET(
     return new Response('Not found', { status: 404 });
   }
 
-  const url = await getDownloadUrl({
-    key: segments.join('/'),
-    expiresIn: PRESIGN_TTL_SECONDS,
-  });
+  const file = await getObject(key);
+  if (!file) return new Response('Not found', { status: 404 });
 
-  return new Response(null, {
-    status: 302,
+  return new Response(file.body, {
     headers: {
-      Location: url,
-      'Cache-Control': `private, max-age=${REDIRECT_CACHE_SECONDS}`,
+      'Content-Type': file.contentType,
+      // Uploads are user-supplied and served from the app's own origin.
+      'X-Content-Type-Options': 'nosniff',
+      // Invoice PDFs are overwritten in place; image keys are unique per upload.
+      'Cache-Control':
+        scope === 'invoices' ? 'private, no-store' : 'private, max-age=300',
     },
   });
 }

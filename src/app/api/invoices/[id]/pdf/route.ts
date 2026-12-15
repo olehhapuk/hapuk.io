@@ -9,14 +9,14 @@ import {
 } from '@/server/db/queries/context';
 import { getInvoiceWithItems } from '@/server/db/queries/invoices';
 import { renderInvoicePdf } from '@/server/pdf/render';
-import { fileUrl, putObject } from '@/server/storage/s3';
+import { fileUrl, putObject } from '@/server/storage/local';
 import { env } from '@/env';
 
 // Playwright requires the Node.js runtime.
 export const runtime = 'nodejs';
 
 /**
- * Generates the invoice PDF via Playwright, caches it to S3 (best-effort) on
+ * Generates the invoice PDF via Playwright, caches it to storage (best-effort) on
  * `invoice.pdfUrl`, and streams it back inline. Org-scoped and role-agnostic (any
  * member of the active org can export their invoices).
  */
@@ -62,7 +62,7 @@ export async function GET(
   // Cache to storage; never let a storage hiccup block the download.
   try {
     const key = `invoices/${ctx.organizationId}/${id}.pdf`;
-    await putObject({ key, body: pdf, contentType: 'application/pdf' });
+    await putObject({ key, body: pdf });
     await db
       .update(schema.invoice)
       .set({ pdfUrl: fileUrl(key), updatedAt: new Date() })
@@ -73,7 +73,7 @@ export async function GET(
         ),
       );
   } catch (e) {
-    console.error('PDF cache upload failed (serving inline anyway)', e);
+    console.error('PDF cache write failed (serving inline anyway)', e);
   }
 
   const label =

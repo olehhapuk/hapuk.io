@@ -2,15 +2,14 @@
 #
 # Services:
 #   postgres     – PostgreSQL 18 (named volume `pg-data`, healthcheck)
-#   minio        – S3-compatible object storage for signatures & PDFs (named volume `minio-data`)
-#   minio-setup  – one-shot: creates the bucket and keeps it private
 #   migrate      – one-shot: applies Drizzle migrations, then exits (app waits for it)
-#   app          – the Next.js standalone server + headless Chromium (PDF export)
+#   app          – the Next.js standalone server + headless Chromium (PDF export);
+#                  uploads & PDFs are stored in ./storage on the host
 #
 # TLS/ingress is NOT handled by this file. This host runs one *shared* Caddy
 # instance (webdev/docker/caddy) that fronts every project's domains — see
 # `Caddyfile` in this repo for hapuk.io's site config, which that shared Caddy
-# bind-mounts in. `app` and `minio` join the external `web` network below so
+# bind-mounts in. `app` joins the external `web` network below so
 # that Caddy container can reach them by name; nothing here publishes 80/443.
 #
 # Quick start:
@@ -18,34 +17,28 @@
 #   2. make sure the shared `web` Docker network exists (created by
 #      webdev/docker/caddy's compose project) and that Caddy is running with
 #      this repo's Caddyfile mounted in
-#   3. point DNS for hapuk.io and storage.hapuk.io at the host
+#   3. point DNS for hapuk.io at the host
 #   4. docker compose up -d --build
 #
 # The `app` and `migrate` services read secrets from `.env` (env_file). This compose
 # only *overrides* the couple of values that must point at the in-network services
 # (DATABASE_URL → postgres). Everything else comes from your `.env`.
 #
-# ── Using a managed database or S3 instead of the bundled ones ──────────────────
+# ── Using a managed database instead of the bundled one ──────────────────────────
 # • Managed Postgres (RDS/Neon/etc.): delete the `postgres` service, drop the
 #   `depends_on: postgres` entries, and set DATABASE_URL in `.env` to the remote DSN.
-# • AWS S3 / Cloudflare R2: delete `minio` + `minio-setup`, unset S3_ENDPOINT (for AWS)
-#   or point it at your provider, and put real credentials in `.env`. Also drop the
-#   storage.hapuk.io site block from `Caddyfile`.
 #
-# ── S3_ENDPOINT must be BROWSER-reachable ───────────────────────────────────────
-# Uploads use presigned PUT URLs and downloads redirect (via /api/files) to presigned
-# GET URLs, so S3_ENDPOINT has to be a hostname the *browser* can resolve — a public domain
-# (e.g. https://storage.hapuk.io), NOT the internal `http://minio:9000`. The shared
-# Caddy fronts MinIO's S3 API at storage.hapuk.io with TLS; set S3_ENDPOINT to
-# `https://storage.hapuk.io` in `.env` and the app container reaches it over that
-# same public URL.
+# ── File storage ──────────────────────────────────────────────────────────────
+# Avatars, signatures and cached PDFs are plain files in `./storage` next to this file
+# (bind-mounted into `app`), served only through the app's authenticated /api/files
+# route. Back this folder up together with the database.
 #
 # ── Ports & networking ────────────────────────────────────────────────────────
 # Nothing in this file publishes ports to the host — the shared Caddy instance
-# handles 80/443. `app` and `minio` sit on both `default` (to reach postgres etc.)
-# and the external `web` network (so the shared Caddy can reach them by their
-# `container_name`); use `docker compose exec` if you need to reach them directly
-# for debugging.
+# handles 80/443. `app` sits on both `default` (to reach postgres)
+# and the external `web` network (so the shared Caddy can reach it by its
+# `container_name`); use `docker compose exec` if you need to reach a service
+# directly for debugging.
 
 services:
   postgres:
@@ -68,52 +61,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-
-  minio:
-    # MinIO's images are no longer published (Docker Hub / Quay), so these tags exist only
-    # as local tags of the last cached images; never pull. On a new host, `docker load` them
-    # first (home.lab keeps them in /srv/share/backups/images/).
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
-    pull_policy: never
-    container_name: hapuk-minio
-    restart: unless-stopped
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY in .env}
-      MINIO_SITE_REGION: ${AWS_REGION:-eu-central-1}
-    # Not published to the host — the shared Caddy fronts the S3 API at
-    # storage.hapuk.io with TLS over the `web` network (see the "Ports &
-    # networking" note at the top of this file). The web console (9001) is
-    # intentionally not exposed; use `docker compose exec minio sh` or a tunnel if needed.
-    networks:
-      - default
-      - web
-    volumes:
-      - minio-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "mc ready local || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # Creates the bucket and makes sure it is private (files are served through the
-  # app's authenticated /api/files route), then exits.
-  minio-setup:
-    image: minio/mc:RELEASE.2025-08-13T08-35-41Z # local tag, see the minio service
-    pull_policy: never
-    depends_on:
-      minio:
-        condition: service_started
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 ${AWS_ACCESS_KEY_ID:-minioadmin} ${AWS_SECRET_ACCESS_KEY:-minioadmin}; do echo 'waiting for minio...'; sleep 1; done;
-      mc mb --ignore-existing local/${S3_BUCKET:-hapuk-uploads};
-      mc anonymous set none local/${S3_BUCKET:-hapuk-uploads};
-      echo 'minio bucket ready';
-      exit 0;
-      "
-    restart: "no"
 
   # Applies pending Drizzle migrations against Postgres, then exits 0.
   migrate:
@@ -140,9 +87,12 @@ services:
     environment:
       # Point the app at the in-network Postgres (overrides DATABASE_URL from .env).
       DATABASE_URL: postgres://${POSTGRES_USER:-hapuk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-hapuk}
-      # BETTER_AUTH_SECRET, BETTER_AUTH_URL, APP_URL, RESEND_API_KEY, EMAIL_FROM,
-      # AWS_REGION, S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, S3_ENDPOINT
-      # all come from .env (see the S3_ENDPOINT note at the top of this file).
+      # Matches the bind mount below (overrides STORAGE_DIR from .env).
+      STORAGE_DIR: /app/storage
+      # BETTER_AUTH_SECRET, BETTER_AUTH_URL, APP_URL, RESEND_API_KEY and EMAIL_FROM
+      # all come from .env.
+    volumes:
+      - ./storage:/app/storage
     # Not published to the host — the shared Caddy fronts the app at hapuk.io
     # with TLS over the `web` network (see the "Ports & networking" note above).
     networks:
@@ -174,4 +124,3 @@ networks:
 
 volumes:
   pg-data:
-  minio-data:

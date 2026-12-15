@@ -113,7 +113,7 @@ Project       ──(sender defaults + rate + terms)──┤
 | Forms            | **react-hook-form** + `@hookform/resolvers` | |
 | Server logic     | **Next.js Server Actions** + a data-access layer | |
 | Package manager  | **pnpm**                                  | |
-| File storage     | **S3** (signatures & PDFs) via presigned uploads | AWS SDK v3 |
+| File storage     | **Local folder** (`STORAGE_DIR`)          | Avatars, signatures & PDFs, served via `/api/files` |
 | Email            | **Resend**                                | Verification, reset, invitations |
 
 > Dependencies for Drizzle, Better Auth, Playwright, Zod, react-hook-form etc. are **not yet installed** —
@@ -375,20 +375,16 @@ Notes:
 - Set at the **organization** level (the receiver signs, per the sample).
 - Capture options: upload an image (PNG with transparency), or draw on a canvas
   (e.g. `react-signature-canvas`) and store as PNG.
-- Store the file in object storage; keep the URL on `organization.signatureImageUrl` and a printed name in
+- Store the file in local storage; keep the URL on `organization.signatureImageUrl` and a printed name in
   `organization.signatureLabel`.
 - On invoice finalize, **snapshot** `{imageUrl, label}` into `invoice.signatureSnapshot` so re-uploading a
   new signature never alters past invoices.
 - The template renders the signature image above the "(Receiver)" line.
 
-> **Storage: S3** via presigned uploads (AWS SDK v3). The browser uploads directly to S3 with a
-> short-lived presigned URL; the app stores `/api/files/<key>`. The bucket is private: that route
-> checks access (avatars: any signed-in user; signatures/invoices: members of the owning org) and
-> redirects to a short-lived presigned GET.
->
-> **Local dev uses MinIO** (S3-compatible) from `docker-compose.dev.yml` — API on `:9002`, web
-> console on `:9003` (`minioadmin` / `minioadmin`), bucket `hapuk-uploads` auto-created (private). When `S3_ENDPOINT` is set (MinIO/R2), construct the S3 client with
-> `forcePathStyle: true`; leave it unset for real AWS S3.
+> **Storage: local folder.** Uploads go through server actions (`src/server/actions/uploads.ts`, PNG/JPEG/WebP
+> up to 8 MB) and are written under `STORAGE_DIR` (default `./storage`, git-ignored) by
+> `src/server/storage/local.ts`. Rows store `/api/files/<key>`; that route checks access (avatars: any
+> signed-in user; signatures/invoices: members of the owning org) and returns the file.
 
 ---
 
@@ -470,12 +466,8 @@ BETTER_AUTH_URL=http://localhost:3000
 RESEND_API_KEY=
 EMAIL_FROM=invoices@hapuk.io
 
-# File storage (S3 — signatures & PDFs)
-AWS_REGION=eu-central-1
-S3_BUCKET=hapuk-uploads
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
-# S3_ENDPOINT=                 # optional: set for S3-compatible providers (R2/MinIO)
+# File storage (avatars, signatures & PDFs)
+STORAGE_DIR=./storage
 ```
 
 ---
@@ -510,7 +502,7 @@ A local Postgres via Docker Compose is the simplest path (credentials match the 
 `DATABASE_URL` in `.env.example`):
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d    # Postgres 16 (:5433) + MinIO (:9002 API, :9003 console)
+docker compose -f docker-compose.dev.yml up -d    # Postgres 16 (:5433)
 docker compose -f docker-compose.dev.yml down     # stop (add -v to also wipe data)
 ```
 
@@ -527,15 +519,16 @@ preinstalled).
 
 ```bash
 docker build -t hapuk .
-docker run -p 3000:3000 --env-file .env.production hapuk
+docker run -p 3000:3000 --env-file .env.production -v "$PWD/storage:/app/storage" hapuk
 ```
 
 - Keep the Playwright image tag in the `Dockerfile` in sync with the `playwright`
   version in `package.json` so the bundled browser matches the client.
 - **Runtime env**: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (public app
-  URL), `AWS_REGION`/`S3_BUCKET`/`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`
-  (+`S3_ENDPOINT` for R2/MinIO), `RESEND_API_KEY`, `EMAIL_FROM`. Set `APP_URL` only when
+  URL), `RESEND_API_KEY`, `EMAIL_FROM`. Set `APP_URL` only when
   the URL Playwright should hit internally differs from `BETTER_AUTH_URL`.
+- **Uploaded files** live in `/app/storage` (`STORAGE_DIR`). Mount a persistent folder there and back
+  it up with the database; the app must run as a single instance, or share that folder.
 - **Migrations** are a separate deploy step: run `pnpm db:migrate` against the target
   `DATABASE_URL` before/at release (not baked into the runtime image).
 - The PDF route runs on the **Node.js runtime** (not Edge). On Lambda-style hosts
@@ -559,7 +552,7 @@ docker run -p 3000:3000 --env-file .env.production hapuk
   explicitly rather than guessing in code.
 
 **Resolved decisions:**
-- File storage: **S3** (presigned uploads, AWS SDK v3).
+- File storage: **local folder** (`STORAGE_DIR`), uploads via server actions.
 - **`draft` status + finalize step**: yes. Drafts are unnumbered; numbering fires on finalize.
 - Invoice numbering: **per project**.
 - Email provider: **Resend**.
@@ -575,7 +568,7 @@ Each phase is a vertical slice that leaves the app working. Build in order.
 
 **Phase 0 — Foundations** ✅ *done*
 - Installed & configured Drizzle (+ Postgres via postgres.js), Better Auth (+ Organization plugin),
-  Zod, react-hook-form, Resend, AWS SDK v3. *(Playwright deferred to Phase 5 to avoid the Chromium download.)*
+  Zod, react-hook-form, Resend. *(Playwright deferred to Phase 5 to avoid the Chromium download.)*
 - `src/server/db` client + full schema (`schema/auth.ts`, `schema/app.ts`), initial migration in `drizzle/`.
 - `drizzle.config.ts`, validated `src/env.ts`, `.env.example`, Better Auth config + Next handler
   (`api/auth/[...all]`), client (`server/auth/client.ts`), email adapter, and the org-scoping
@@ -586,7 +579,7 @@ Each phase is a vertical slice that leaves the app working. Build in order.
   `(auth)` route group, forms via react-hook-form + Zod (`standardSchemaResolver`) + `sonner` toasts.
 - Authenticated `(app)` shell (top bar + user menu), placeholder dashboard, route protection via
   `src/proxy.ts` (Next 16 renamed `middleware`→`proxy`) + server-side `requireUser()`.
-- Profile management: name, avatar (S3 presigned upload via `createAvatarUploadUrl`), change password.
+- Profile management: name, avatar (upload via the `uploadAvatar` server action), change password.
 - Deferred follow-up: **email change** (triggers a re-verification flow) — not built in v1.
 - Note: transactional email uses Resend; sends fail loudly if the `EMAIL_FROM` domain isn't verified.
   For local testing you can flip `email_verified` in Postgres to bypass the email step.

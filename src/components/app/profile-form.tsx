@@ -8,7 +8,7 @@ import { Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { authClient } from '@/server/auth/client';
-import { createAvatarUploadUrl } from '@/server/actions/uploads';
+import { uploadAvatar } from '@/server/actions/uploads';
 import {
   updateProfileSchema,
   type UpdateProfileInput,
@@ -63,17 +63,12 @@ export function ProfileForm({ name, image }: ProfileFormProps) {
 
     setUploading(true);
     try {
-      const { uploadUrl, fileUrl } = await createAvatarUploadUrl({
-        contentType: file.type,
-      });
-      const res = await fetch(uploadUrl, {
-        method: 'PUT',
-        body: file,
-        headers: { 'Content-Type': file.type },
-      });
-      if (!res.ok) throw new Error(`Upload failed (${res.status})`);
-      setImageUrl(fileUrl);
-      form.setValue('image', fileUrl, { shouldDirty: true });
+      const formData = new FormData();
+      formData.set('file', file);
+      const result = await uploadAvatar(formData);
+      if ('error' in result) throw new Error(result.error);
+      setImageUrl(result.fileUrl);
+      form.setValue('image', result.fileUrl, { shouldDirty: true });
       toast.success('Avatar uploaded — save to apply.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Upload failed');

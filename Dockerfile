@@ -73,7 +73,10 @@ RUN rm -rf node_modules/playwright node_modules/playwright-core \
 COPY --from=build /pw/playwright ./node_modules/playwright
 COPY --from=build /pw/playwright-core ./node_modules/playwright-core
 
+# Uploaded files and generated PDFs; mount a host folder here to persist them.
+ENV STORAGE_DIR=/app/storage
+
 EXPOSE 3000
-# Runtime env (DATABASE_URL, BETTER_AUTH_*, AWS_*/S3_*, RESEND_API_KEY, APP_URL) must be
+# Runtime env (DATABASE_URL, BETTER_AUTH_*, RESEND_API_KEY, APP_URL) must be
 # supplied by the host. Run DB migrations (pnpm db:migrate) as a separate deploy step.
 CMD ["node", "server.js"]
